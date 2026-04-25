@@ -1,0 +1,386 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Escala Pro - Persistente</title>
+<link href="https://fonts.googleapis.com/css2?family=Sora:wght@400;600;700&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/icon?family=Material+Icons+Round" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+
+<style>
+:root {
+  --primary: #1A3A5C; --accent: #2E86DE; --success: #27AE60; --danger: #E74C3C;
+  --warning: #E67E22; --bg: #EEF2F7; --card: #fff; --text: #1e2b3a;
+  --muted: #7f8c9a; --border: #dce3ec;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+body { font-family: 'Sora', sans-serif; background: var(--bg); color: var(--text); }
+
+header { background: var(--primary); color: #fff; padding: 18px; text-align: center; font-weight: 700; font-size: 14px; position: sticky; top: 0; z-index: 100; box-shadow: 0 2px 10px rgba(0,0,0,0.2); }
+.container { padding: 14px; padding-bottom: 90px; max-width: 820px; margin: auto; }
+.card { background: var(--card); padding: 16px; border-radius: 14px; margin-bottom: 12px; box-shadow: 0 2px 12px rgba(0,0,0,0.06); }
+.card h3 { font-size: 13px; font-weight: 700; text-transform: uppercase; color: var(--primary); margin-bottom: 12px; border-bottom: 2px solid var(--border); padding-bottom: 8px; }
+.hidden { display: none !important; }
+
+input, select { width: 100%; padding: 12px; margin: 5px 0; border-radius: 9px; border: 1.5px solid var(--border); background: #f6f8fb; font-size: 16px; font-family: inherit; }
+button { padding: 12px; border-radius: 9px; border: none; background: var(--primary); color: #fff; font-weight: 700; font-size: 12px; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+button:active { transform: scale(0.96); }
+.btn-full { width: 100%; margin-top: 8px; }
+.btn-success { background: var(--success); }
+.btn-danger { background: var(--danger); }
+.btn-purple { background: #7c3aed; }
+
+.list-item { display: flex; justify-content: space-between; align-items: center; padding: 12px 5px; border-bottom: 1px solid var(--border); }
+nav { position: fixed; bottom: 0; left: 0; right: 0; display: flex; background: #fff; border-top: 1px solid var(--border); height: 65px; z-index: 99; }
+nav button { flex: 1; background: none; color: var(--muted); flex-direction: column; font-size: 10px; gap: 2px; }
+nav button.active { color: var(--accent); }
+
+/* TABELAS */
+.escala-table { width: 100%; border-collapse: collapse; margin-top: 10px; }
+.escala-table th, .escala-table td { border: 1px solid #000; padding: 6px; text-align: center; font-family: 'DM Mono', monospace; font-size: 11px; }
+.data-cell { background: #f0f0f0; font-weight: 700; width: 60px; }
+.cell-input { width: 100%; border: none; background: transparent; text-align: center; font-size: 12px; }
+.cell-input:focus { background: #fffdeb; outline: 1px solid var(--warning); }
+
+/* MODAL */
+.modal-overlay { position: fixed; inset: 0; background: #fff; z-index: 1000; display: flex; flex-direction: column; }
+.modal-header { padding: 15px; border-bottom: 2px solid var(--border); display: flex; justify-content: space-between; align-items: center; }
+.modal-footer { padding: 15px; border-top: 1px solid var(--border); display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; }
+
+@media (max-width: 600px) { .modal-footer { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+
+<header>⛪ SISTEMA DE ESCALA PERMANENTE</header>
+
+<div class="container">
+  <div id="aba-pessoas">
+    <div class="card">
+      <h3>👥 Gerenciar Equipe</h3>
+      <div style="display:flex;gap:8px;">
+        <input id="nome-input" placeholder="Nome do integrante">
+        <button onclick="addPessoa()" class="btn-success"><span class="material-icons-round">add</span></button>
+      </div>
+      <div id="lista-pessoas" style="margin-top:10px;"></div>
+    </div>
+  </div>
+
+  <div id="aba-reunioes" class="hidden">
+    <div class="card">
+      <h3>📅 Dias de Reunião</h3>
+      <select id="dia-input">
+        <option value="2">Terça-Feira</option>
+        <option value="3">Quarta-Feira</option>
+        <option value="4">Quinta-Feira</option>
+        <option value="6">Sábado</option>
+        <option value="0">Domingo</option>
+      </select>
+      <select id="tipo-input">
+        <option value="microfone">🎤 Microfone</option>
+        <option value="indicadores_entrada">🚪 Indicadores – Entrada</option>
+        <option value="indicadores_auditorio">🏛️ Indicadores – Auditório</option>
+      </select>
+      <button class="btn-full" onclick="addReuniao()">+ Adicionar Dia</button>
+      <div id="lista-reunioes" style="margin-top:10px;"></div>
+    </div>
+  </div>
+
+  <div id="aba-escala" class="hidden">
+    <div class="card">
+      <h3>⚙️ Painel de Controle</h3>
+      <input type="number" id="ano-input" value="2026">
+      <button onclick="gerarEscala()" class="btn-full btn-success">
+        <span class="material-icons-round">sync</span> GERAR / ATUALIZAR ESCALA
+      </button>
+      <button onclick="abrirModal()" class="btn-full btn-purple" style="margin-top:10px;">
+        <span class="material-icons-round">edit</span> VISUALIZAR E EDITAR ESCALA
+      </button>
+      <button onclick="resetarEscalaTotal()" class="btn-full btn-danger" style="margin-top:20px; opacity: 0.7;">
+        <span class="material-icons-round">warning</span> APAGAR TUDO E RECOMEÇAR
+      </button>
+    </div>
+  </div>
+</div>
+
+<div class="modal-overlay hidden" id="modal">
+  <div class="modal-header">
+    <h2 style="font-size:14px;">MESA DE EDIÇÃO</h2>
+    <button onclick="fecharModal()" class="btn-danger"><span class="material-icons-round">close</span></button>
+  </div>
+  <div style="padding:10px; background:#f8fafc; border-bottom:1px solid #ddd; display:flex; gap:5px;">
+    <select id="modal-mes" onchange="renderModal()"></select>
+    <select id="modal-secao" onchange="renderModal()">
+      <option value="ambas">Todas</option>
+      <option value="indicadores">Indicadores</option>
+      <option value="microfone">Microfone</option>
+    </select>
+  </div>
+  <div id="modal-content" style="flex:1; overflow-y:auto; padding:15px;"></div>
+  <div class="modal-footer">
+    <button onclick="exportarPDF()" style="background:#444">PDF</button>
+    <button onclick="exportarExcel()" style="background:#1d6f42">EXCEL</button>
+    <button onclick="exportarJPEG()" style="background:#e67e22">IMAGEM (JPG)</button>
+  </div>
+</div>
+
+<nav>
+  <button onclick="trocarAba('aba-pessoas')" id="nav-pessoas" class="active"><span class="material-icons-round">groups</span>EQUIPE</button>
+  <button onclick="trocarAba('aba-reunioes')" id="nav-reunioes"><span class="material-icons-round">settings</span>DIAS</button>
+  <button onclick="trocarAba('aba-escala')" id="nav-escala"><span class="material-icons-round">calendar_month</span>ESCALA</button>
+</nav>
+
+<script>
+// --- BANCO DE DADOS LOCAL ---
+let db = JSON.parse(localStorage.getItem('escala_db')) || {
+    pessoas: [],
+    configDias: [],
+    escala: {}, // Formato: { "2026_0": { indicadores: [], microfone: [] } }
+    anoAtual: 2026
+};
+
+function salvar() {
+    localStorage.setItem('escala_db', JSON.stringify(db));
+}
+
+// --- NAVEGAÇÃO ---
+function trocarAba(id) {
+    document.querySelectorAll('.container > div').forEach(d => d.classList.add('hidden'));
+    document.getElementById(id).classList.remove('hidden');
+    document.querySelectorAll('nav button').forEach(b => b.classList.remove('active'));
+    document.querySelector(`button[onclick="trocarAba('${id}')"]`).classList.add('active');
+}
+
+// --- GESTÃO DE PESSOAS ---
+function renderPessoas() {
+    const lista = document.getElementById('lista-pessoas');
+    lista.innerHTML = db.pessoas.map((p, i) => `
+        <div class="list-item">
+            <span>${p}</span>
+            <button onclick="removerPessoa(${i})" style="background:none; color:red"><span class="material-icons-round">delete</span></button>
+        </div>
+    `).join('');
+}
+
+function addPessoa() {
+    const nome = document.getElementById('nome-input').value.trim();
+    if (!nome) return;
+    db.pessoas.push(nome);
+    document.getElementById('nome-input').value = '';
+    salvar(); renderPessoas();
+}
+
+function removerPessoa(index) {
+    const nomeRemovido = db.pessoas[index];
+    if(!confirm(`Deseja remover ${nomeRemovido}? Ele será substituído nas escalas futuras.`)) return;
+    
+    db.pessoas.splice(index, 1);
+    
+    // Substituição automática nas escalas existentes
+    Object.keys(db.escala).forEach(mesKey => {
+        ['indicadores', 'microfone'].forEach(sec => {
+            db.escala[mesKey][sec].forEach(bloco => {
+                bloco.linhas.forEach(linha => {
+                    if(linha.p1 === nomeRemovido) linha.p1 = obterSubstituto(linha.p2);
+                    if(linha.p2 === nomeRemovido) linha.p2 = obterSubstituto(linha.p1);
+                });
+            });
+        });
+    });
+    
+    salvar(); renderPessoas();
+}
+
+function obterSubstituto(evitarNome) {
+    if(db.pessoas.length < 2) return "---";
+    const disponiveis = db.pessoas.filter(p => p !== evitarNome);
+    return disponiveis[Math.floor(Math.random() * disponiveis.length)];
+}
+
+// --- GESTÃO DE DIAS ---
+function addReuniao() {
+    db.configDias.push({ 
+        dia: parseInt(document.getElementById('dia-input').value), 
+        tipo: document.getElementById('tipo-input').value 
+    });
+    salvar(); renderReunioes();
+}
+
+function removerReuniao(i) {
+    db.configDias.splice(i, 1);
+    salvar(); renderReunioes();
+}
+
+function renderReunioes() {
+    const LABELS = { microfone:'🎤 Mic', indicadores_entrada:'🚪 Entrada', indicadores_auditorio:'🏛️ Auditório' };
+    const DIAS = ["DOM", "SEG", "TER", "QUA", "QUI", "SEX", "SAB"];
+    document.getElementById('lista-reunioes').innerHTML = db.configDias.map((r, i) => `
+        <div class="list-item">
+            <span><b>${DIAS[r.dia]}</b> - ${LABELS[r.tipo]}</span>
+            <button onclick="removerReuniao(${i})" style="background:none; color:red"><span class="material-icons-round">remove_circle</span></button>
+        </div>
+    `).join('');
+}
+
+// --- LÓGICA DA ESCALA (SÓ PREENCHE O QUE FALTA) ---
+function gerarEscala() {
+    if(db.pessoas.length < 2) return alert("Mínimo 2 pessoas na equipe.");
+    const ano = parseInt(document.getElementById('ano-input').value);
+    db.anoAtual = ano;
+
+    for(let m=0; m<12; m++) {
+        const mesKey = `${ano}_${m}`;
+        if(!db.escala[mesKey]) db.escala[mesKey] = { indicadores: [], microfone: [] };
+
+        db.configDias.forEach(cfg => {
+            const secao = cfg.tipo === 'microfone' ? 'microfone' : 'indicadores';
+            
+            // Verifica se este bloco já existe para não duplicar
+            let bloco = db.escala[mesKey][secao].find(b => b.diaNum === cfg.dia && b.tipo === cfg.tipo);
+            
+            if(!bloco) {
+                bloco = { tipo: cfg.tipo, diaNum: cfg.dia, linhas: [] };
+                let d = new Date(ano, m, 1);
+                while(d.getMonth() === m) {
+                    if(d.getDay() === cfg.dia) {
+                        bloco.linhas.push({
+                            data: `${String(d.getDate()).padStart(2,'0')}/${m+1}`,
+                            p1: obterSubstituto(),
+                            p2: obterSubstituto()
+                        });
+                    }
+                    d.setDate(d.getDate() + 1);
+                }
+                db.escala[mesKey][secao].push(bloco);
+            }
+        });
+    }
+    salvar();
+    alert("Escala atualizada! O que já estava pronto foi mantido.");
+}
+
+function resetarEscalaTotal() {
+    if(confirm("ATENÇÃO: Isso apagará todas as escalas salvas. Continuar?")) {
+        db.escala = {};
+        salvar();
+        alert("Escalas apagadas.");
+    }
+}
+
+// --- MODAL / EDIÇÃO ---
+const MESES = ["Janeiro","Fevereiro","Março","Abril","Maio","Junho","Julho","Agosto","Setembro","Outubro","Novembro","Dezembro"];
+
+function abrirModal() {
+    const sel = document.getElementById('modal-mes');
+    sel.innerHTML = MESES.map((m, i) => `<option value="${i}">${m}</option>`).join('');
+    renderModal();
+    document.getElementById('modal').classList.remove('hidden');
+}
+
+function fecharModal() { document.getElementById('modal').classList.add('hidden'); }
+
+function renderModal() {
+    const m = document.getElementById('modal-mes').value;
+    const secFiltro = document.getElementById('modal-secao').value;
+    const mesKey = `${db.anoAtual}_${m}`;
+    const container = document.getElementById('modal-content');
+    
+    if(!db.escala[mesKey]) {
+        container.innerHTML = "<p>Nenhuma escala para este mês. Clique em Gerar primeiro.</p>";
+        return;
+    }
+
+    let html = `<h3>${MESES[m].toUpperCase()} ${db.anoAtual}</h3>`;
+    const secoes = secFiltro === 'ambas' ? ['indicadores', 'microfone'] : [secFiltro];
+
+    secoes.forEach(s => {
+        db.escala[mesKey][s].forEach((bloco, bIdx) => {
+            html += `<div style="font-size:11px; font-weight:700; margin-top:15px; color:var(--primary)">${bloco.tipo.toUpperCase()}</div>`;
+            html += `<table class="escala-table"><tr><th>DATA</th><th>1</th><th>2</th></tr>`;
+            bloco.linhas.forEach((l, lIdx) => {
+                html += `<tr>
+                    <td class="data-cell">${l.data}</td>
+                    <td><input class="cell-input" value="${l.p1}" onchange="editNome('${mesKey}','${s}',${bIdx},${lIdx},'p1',this.value)"></td>
+                    <td><input class="cell-input" value="${l.p2}" onchange="editNome('${mesKey}','${s}',${bIdx},${lIdx},'p2',this.value)"></td>
+                </tr>`;
+            });
+            html += `</table>`;
+        });
+    });
+    container.innerHTML = html;
+}
+
+function editNome(mesKey, secao, bIdx, lIdx, campo, valor) {
+    db.escala[mesKey][secao][bIdx].linhas[lIdx][campo] = valor;
+    salvar();
+}
+
+// --- EXPORTAÇÃO (ABRIR EM JANELA SEPARADA) ---
+
+function prepararExport() {
+    const clone = document.getElementById('modal-content').cloneNode(true);
+    clone.querySelectorAll('input').forEach(i => {
+        const span = document.createElement('span');
+        span.innerText = i.value;
+        i.parentNode.replaceChild(span, i);
+    });
+    return clone.innerHTML;
+}
+
+function exportarPDF() {
+    const html = prepararExport();
+    const win = window.open('', '_blank');
+    win.document.write(`<html><head><style>
+        body{font-family:sans-serif; padding:20px}
+        table{width:100%; border-collapse:collapse; margin-bottom:20px}
+        th,td{border:1px solid #000; padding:8px; text-align:center}
+        h3{background:#1A3A5C; color:#fff; padding:10px; text-align:center}
+    </style></head><body>${html}</body></html>`);
+    win.document.close();
+    // No mobile, isso abrirá o menu de "Imprimir/Salvar como PDF"
+    setTimeout(() => { win.print(); }, 500);
+}
+
+function exportarExcel() {
+    const m = document.getElementById('modal-mes').value;
+    const mesKey = `${db.anoAtual}_${m}`;
+    const data = [["ESCALA " + MESES[m]], []];
+    
+    ['indicadores', 'microfone'].forEach(s => {
+        db.escala[mesKey][s].forEach(b => {
+            data.push([b.tipo.toUpperCase()]);
+            b.linhas.forEach(l => data.push([l.data, l.p1, l.p2]));
+            data.push([]);
+        });
+    });
+
+    const ws = XLSX.utils.aoa_to_sheet(data);
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, "Escala");
+    XLSX.writeFile(wb, `Escala_${MESES[m]}.xlsx`);
+}
+
+async function exportarJPEG() {
+    const area = document.createElement('div');
+    area.style.cssText = "width:400px; padding:20px; background:#fff;";
+    area.innerHTML = prepararExport();
+    document.body.appendChild(area);
+    
+    const canvas = await html2canvas(area);
+    const dataUrl = canvas.toDataURL('image/jpeg');
+    
+    // Abre a imagem em uma nova aba para o usuário salvar/compartilhar
+    const win = window.open();
+    win.document.write(`<img src="${dataUrl}" style="width:100%">`);
+    
+    document.body.removeChild(area);
+}
+
+// Inicialização
+renderPessoas();
+renderReunioes();
+</script>
+</body>
+</html>
